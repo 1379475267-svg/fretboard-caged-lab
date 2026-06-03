@@ -20,8 +20,8 @@
         </p>
         <div class="language-actions" aria-label="Language selection">
           <button class="language-button" type="button" data-language-choice="zh">
-            <span class="language-name">中文</span>
-            <span class="language-note">选择中文界面</span>
+            <span class="language-name">涓枃</span>
+            <span class="language-note">閫夋嫨涓枃鐣岄潰</span>
           </button>
           <button class="language-button" type="button" data-language-choice="en">
             <span class="language-name">English</span>
@@ -221,6 +221,15 @@
                 </label>
               </fieldset>
             </div>
+
+            <div class="control-group audio-controls" aria-label="Audio controls">
+              <button id="play-current" class="audio-play-button" type="button"></button>
+              <div class="field-group audio-volume-field">
+                <label id="volume-label" for="volume-control"></label>
+                <input id="volume-control" type="range" min="0" max="100" value="45" />
+              </div>
+              <p id="audio-status" class="audio-status" aria-live="polite"></p>
+            </div>
           </div>
 
           <article id="mode-explanation" class="mode-explanation" aria-live="polite">
@@ -329,6 +338,8 @@
       </footer>
     </div>
 
+    <script src="https://gleitz.github.io/midi-js-soundfonts/FluidR3_GM/acoustic_grand_piano-mp3.js"></script>
+    <script src="https://gleitz.github.io/midi-js-soundfonts/FluidR3_GM/acoustic_guitar_steel-mp3.js"></script>
     <script src="script.js"></script>
   </body>
 </html>
