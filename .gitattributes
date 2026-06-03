@@ -1,0 +1,8 @@
+# Keep text files normalized when the project is shared across systems.
+* text=auto eol=lf
+
+*.html text eol=lf
+*.css text eol=lf
+*.js text eol=lf
+*.json text eol=lf
+*.md text eol=lf
