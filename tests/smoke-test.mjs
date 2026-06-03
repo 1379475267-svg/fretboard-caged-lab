@@ -12,7 +12,7 @@ function assert(condition, message) {
 new Function(script);
 assert(html.includes("<meta charset=\"UTF-8\""), "index.html must declare UTF-8");
 assert(html.includes("data-language-choice=\"zh\""), "Chinese language gate button is missing");
-assert(html.includes("涓枃"), "Chinese language gate text is missing or corrupted");
+assert(html.includes("中文"), "Chinese language gate text is missing or corrupted");
 assert(html.includes("data-language-choice=\"en\""), "English language gate button is missing");
 assert(script.includes("function parseUrlState()"), "URL state parser is missing");
 assert(script.includes("function syncUrlState()"), "URL state sync is missing");

@@ -11,6 +11,18 @@
 
 ---
 
+## ✅ Local Check / 本地检查
+
+```bash
+npm test
+```
+
+The smoke test checks UTF-8 structure, the language gate, URL state support, and JavaScript syntax without adding runtime dependencies.
+
+本地 smoke test 会检查 UTF-8 结构、语言选择入口、URL 状态支持和 JavaScript 语法，不会引入运行时依赖。
+
+---
+
 ## 🌐 Live Demo / 在线预览
 
 👉 [Open Fret & Key Theory Lab](https://1379475267-svg.github.io/fretboard-caged-lab/)
@@ -464,10 +476,20 @@ Basic steps:
 - [x] 🔁 Guitar and Piano Comparison / 吉他与钢琴对照
 - [x] ⏱️ 10-Minute Practice Routine / 10 分钟练习流程
 - [x] 🎞️ Motion Design / 动态视觉设计
-- [ ] 🔊 Audio Playback / 音频播放
+- [x] 🔊 Real-instrument SoundFont Playback / 真实乐器 SoundFont 播放
 - [ ] 🎬 Demo GIF or video / 演示 GIF 或视频
 - [ ] 🎼 More accurate advanced notation support / 更完善的高级谱面支持
 - [ ] 👂 Optional ear-training or quiz mode / 可选听音或测验模式
+
+---
+
+## 🔊 Audio Samples / 音频采样
+
+This project loads MP3 SoundFont assets for acoustic grand piano and steel-string acoustic guitar from MIDI.js SoundFonts so the app can play real instrument samples in the browser.
+
+本项目从 MIDI.js SoundFonts 加载钢琴与钢弦原声吉他的 MP3 SoundFont 采样，让页面可以在浏览器中播放真实乐器采样。
+
+Source: [gleitz/midi-js-soundfonts](https://github.com/gleitz/midi-js-soundfonts) / [FluidR3_GM browser files](https://gleitz.github.io/midi-js-soundfonts/FluidR3_GM/). The upstream project notes that FluidR3_GM is released under Creative Commons Attribution 3.0.
 
 ---
 

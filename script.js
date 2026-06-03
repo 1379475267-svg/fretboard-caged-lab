@@ -1,7 +1,9 @@
 const notes = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const strings = ["E", "A", "D", "G", "B", "E"];
+const openStringMidi = [40, 45, 50, 55, 59, 64];
 const languageStorageKey = "fretboard-caged-lab-language";
 const instrumentStorageKey = "fretboard-caged-lab-instrument";
+const urlStateKeys = ["lang", "instrument", "mode", "root", "shape", "scale", "all", "tones", "intervals"];
 
 let currentLanguage = "zh";
 
@@ -278,7 +280,12 @@ const translations = {
       showAllNotes: "显示全部音名",
       highlightChordTones: "高亮和弦音",
       highlightScaleTones: "高亮音阶音",
-      showIntervals: "显示音程"
+      showIntervals: "显示音程",
+      playCurrentChord: "播放当前和弦",
+      playCurrentScale: "播放当前音阶",
+      volumeLabel: "音量",
+      audioReady: "点击任意音符，或播放当前内容。",
+      audioPlaying: "正在播放..."
     },
     status: {
       instrument: "当前乐器",
@@ -740,7 +747,12 @@ const translations = {
       showAllNotes: "Show all notes",
       highlightChordTones: "Highlight chord tones",
       highlightScaleTones: "Highlight scale tones",
-      showIntervals: "Show intervals"
+      showIntervals: "Show intervals",
+      playCurrentChord: "Play Current Chord",
+      playCurrentScale: "Play Current Scale",
+      volumeLabel: "Volume",
+      audioReady: "Click any note, or play the current material.",
+      audioPlaying: "Playing..."
     },
     status: {
       instrument: "Instrument",
@@ -1049,6 +1061,13 @@ const explorerState = {
   clef: "grand",
   selectedMidi: 60
 };
+const audioState = {
+  context: null,
+  masterGain: null,
+  volume: 0.45,
+  isPlayingSequence: false,
+  sampleBuffers: new Map()
+};
 
 const explorerKeys = {
   C: { label: "C Major", labelZh: "C 大调", spellings: ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"] },
@@ -1116,6 +1135,68 @@ function saveLanguage(lang) {
 
 function saveInstrument(instrument) {
   localStorage.setItem(instrumentStorageKey, instrument);
+}
+
+function isValidOption(select, value) {
+  return Boolean(select && [...select.options].some((option) => option.value === value));
+}
+
+function readBooleanParam(value) {
+  if (value === "1") return true;
+  if (value === "0") return false;
+  return undefined;
+}
+
+function parseUrlState() {
+  const params = new URLSearchParams(window.location.search);
+  const state = {};
+
+  if (["zh", "en"].includes(params.get("lang"))) state.lang = params.get("lang");
+  if (["guitar", "piano"].includes(params.get("instrument"))) state.instrument = params.get("instrument");
+  if (isValidOption(dom.modeSelect, params.get("mode"))) state.mode = params.get("mode");
+  if (isValidOption(dom.rootSelect, params.get("root"))) state.root = params.get("root");
+  if (isValidOption(dom.shapeSelect, params.get("shape"))) state.shape = params.get("shape");
+  if (isValidOption(dom.scaleSelect, params.get("scale"))) state.scale = params.get("scale");
+
+  const showAllNotes = readBooleanParam(params.get("all"));
+  const highlightTones = readBooleanParam(params.get("tones"));
+  const showIntervals = readBooleanParam(params.get("intervals"));
+  if (showAllNotes !== undefined) state.showAllNotes = showAllNotes;
+  if (highlightTones !== undefined) state.highlightTones = highlightTones;
+  if (showIntervals !== undefined) state.showIntervals = showIntervals;
+
+  return state;
+}
+
+function applyUrlState(state, fallbackInstrument = "") {
+  const instrument = state.instrument || fallbackInstrument;
+  if (isValidOption(dom.instrumentSelect, instrument)) dom.instrumentSelect.value = instrument;
+  if (isValidOption(dom.modeSelect, state.mode)) dom.modeSelect.value = state.mode;
+  if (isValidOption(dom.rootSelect, state.root)) dom.rootSelect.value = state.root;
+  if (isValidOption(dom.shapeSelect, state.shape)) dom.shapeSelect.value = state.shape;
+  if (isValidOption(dom.scaleSelect, state.scale)) dom.scaleSelect.value = state.scale;
+  if (state.showAllNotes !== undefined) dom.showAllNotes.checked = state.showAllNotes;
+  if (state.highlightTones !== undefined) dom.highlightChordTones.checked = state.highlightTones;
+  if (state.showIntervals !== undefined) dom.showIntervals.checked = state.showIntervals;
+}
+
+function syncUrlState() {
+  if (!window.history?.replaceState) return;
+
+  const params = new URLSearchParams(window.location.search);
+  urlStateKeys.forEach((key) => params.delete(key));
+  params.set("lang", currentLanguage);
+  params.set("instrument", dom.instrumentSelect.value);
+  params.set("mode", dom.modeSelect.value);
+  params.set("root", dom.rootSelect.value);
+  params.set("shape", dom.shapeSelect.value);
+  params.set("scale", dom.scaleSelect.value);
+  params.set("all", dom.showAllNotes.checked ? "1" : "0");
+  params.set("tones", dom.highlightChordTones.checked ? "1" : "0");
+  params.set("intervals", dom.showIntervals.checked ? "1" : "0");
+
+  const nextUrl = `${window.location.pathname}?${params.toString()}${window.location.hash}`;
+  window.history.replaceState(null, "", nextUrl);
 }
 
 function updateGateTexts() {
@@ -1233,6 +1314,7 @@ function updateTexts() {
   dom.pianoKeyboard.setAttribute("aria-label", t.piano.keyboardLabel);
   updateSelectOptions();
   updateLanguageToggle();
+  updateAudioStatus();
 }
 
 function updateSelectOptions() {
@@ -1289,6 +1371,279 @@ function getIntervalClass(intervalName, mode = "chord") {
 function getNoteAtFret(openString, fret) {
   const startIndex = getNoteIndex(openString);
   return notes[(startIndex + fret) % notes.length];
+}
+
+function getMidiFromNoteName(note, octave = 4) {
+  return 12 * (octave + 1) + getNoteIndex(note);
+}
+
+function getFrequencyFromMidi(midi) {
+  return 440 * 2 ** ((midi - 69) / 12);
+}
+
+function getNoteNameFromMidi(midi) {
+  const octave = Math.floor(midi / 12) - 1;
+  return `${notes[midi % notes.length]}${octave}`;
+}
+
+function getAudioContext() {
+  if (!audioState.context) {
+    const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextConstructor) return null;
+
+    audioState.context = new AudioContextConstructor();
+    audioState.masterGain = audioState.context.createGain();
+    audioState.masterGain.gain.value = audioState.volume;
+    audioState.masterGain.connect(audioState.context.destination);
+  }
+
+  return audioState.context;
+}
+
+async function unlockAudioContext() {
+  const context = getAudioContext();
+  if (!context) return null;
+  if (context.state === "suspended") {
+    await context.resume();
+  }
+  return context;
+}
+
+function setAudioVolume(value) {
+  audioState.volume = Number(value) / 100;
+  if (audioState.masterGain && audioState.context) {
+    audioState.masterGain.gain.setTargetAtTime(audioState.volume, audioState.context.currentTime, 0.01);
+  }
+}
+
+function getSoundfontName(instrument) {
+  return instrument === "piano" ? "acoustic_grand_piano" : "acoustic_guitar_steel";
+}
+
+function getSoundfontData(instrument) {
+  return window.MIDI?.Soundfont?.[getSoundfontName(instrument)] || null;
+}
+
+function getClosestSample(soundfont, midi) {
+  const exactName = getNoteNameFromMidi(midi);
+  if (soundfont[exactName]) {
+    return { noteName: exactName, midi, dataUrl: soundfont[exactName] };
+  }
+
+  const available = Object.keys(soundfont)
+    .map((noteName) => ({ noteName, midi: getMidiFromSampleNoteName(noteName), dataUrl: soundfont[noteName] }))
+    .filter((sample) => Number.isFinite(sample.midi))
+    .sort((a, b) => Math.abs(a.midi - midi) - Math.abs(b.midi - midi));
+
+  return available[0] || null;
+}
+
+function getMidiFromSampleNoteName(noteName) {
+  const match = noteName.match(/^([A-G]#?)(-?\d+)$/);
+  if (!match) return NaN;
+  return getMidiFromNoteName(match[1], Number(match[2]));
+}
+
+async function getSampleBuffer(instrument, midi) {
+  const context = getAudioContext();
+  const soundfont = getSoundfontData(instrument);
+  if (!context || !soundfont) return null;
+
+  const sample = getClosestSample(soundfont, midi);
+  if (!sample) return null;
+
+  const cacheKey = `${instrument}:${sample.noteName}`;
+  if (!audioState.sampleBuffers.has(cacheKey)) {
+    audioState.sampleBuffers.set(
+      cacheKey,
+      fetch(sample.dataUrl)
+        .then((response) => response.arrayBuffer())
+        .then((arrayBuffer) => context.decodeAudioData(arrayBuffer))
+        .then((buffer) => ({ buffer, sampleMidi: sample.midi }))
+        .catch(() => null)
+    );
+  }
+
+  return audioState.sampleBuffers.get(cacheKey);
+}
+
+async function playSampledMidiNote(midi, { instrument, delay = 0, gain = 0.88 } = {}) {
+  const context = getAudioContext();
+  const sample = await getSampleBuffer(instrument, midi);
+  if (!context || !audioState.masterGain || !sample) return false;
+
+  const startTime = context.currentTime + delay;
+  const source = context.createBufferSource();
+  const noteGain = context.createGain();
+  source.buffer = sample.buffer;
+  source.playbackRate.setValueAtTime(2 ** ((midi - sample.sampleMidi) / 12), startTime);
+  noteGain.gain.setValueAtTime(gain, startTime);
+  noteGain.gain.exponentialRampToValueAtTime(0.0001, startTime + Math.min(sample.buffer.duration + 0.12, 3.6));
+  source.connect(noteGain);
+  noteGain.connect(audioState.masterGain);
+  source.start(startTime);
+  return true;
+}
+
+function playOscillatorVoice(frequency, { delay = 0, duration = 0.7, type = "sine", gain = 0.2, attack = 0.01, detune = 0 } = {}) {
+  const context = getAudioContext();
+  if (!context || !audioState.masterGain) return;
+
+  const startTime = context.currentTime + delay;
+  const endTime = startTime + duration;
+  const oscillator = context.createOscillator();
+  const noteGain = context.createGain();
+
+  oscillator.type = type;
+  oscillator.frequency.setValueAtTime(frequency, startTime);
+  oscillator.detune.setValueAtTime(detune, startTime);
+  noteGain.gain.setValueAtTime(0.0001, startTime);
+  noteGain.gain.exponentialRampToValueAtTime(gain, startTime + attack);
+  noteGain.gain.exponentialRampToValueAtTime(0.0001, endTime);
+
+  oscillator.connect(noteGain);
+  noteGain.connect(audioState.masterGain);
+  oscillator.start(startTime);
+  oscillator.stop(endTime + 0.04);
+}
+
+function playNoiseTransient({ delay = 0, duration = 0.035, gain = 0.04, filterFrequency = 3200 } = {}) {
+  const context = getAudioContext();
+  if (!context || !audioState.masterGain) return;
+
+  const startTime = context.currentTime + delay;
+  const sampleCount = Math.max(1, Math.floor(context.sampleRate * duration));
+  const buffer = context.createBuffer(1, sampleCount, context.sampleRate);
+  const data = buffer.getChannelData(0);
+  const source = context.createBufferSource();
+  const filter = context.createBiquadFilter();
+  const noiseGain = context.createGain();
+
+  for (let i = 0; i < sampleCount; i += 1) {
+    data[i] = (Math.random() * 2 - 1) * (1 - i / sampleCount);
+  }
+
+  filter.type = "lowpass";
+  filter.frequency.setValueAtTime(filterFrequency, startTime);
+  noiseGain.gain.setValueAtTime(gain, startTime);
+  noiseGain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+  source.buffer = buffer;
+  source.connect(filter);
+  filter.connect(noiseGain);
+  noiseGain.connect(audioState.masterGain);
+  source.start(startTime);
+}
+
+function playGuitarNote(midi, { delay = 0, duration = 1.18, gain = 0.34 } = {}) {
+  const frequency = getFrequencyFromMidi(midi);
+  const partials = [
+    { ratio: 1, gain: gain * 0.72, type: "triangle", detune: -3 },
+    { ratio: 2, gain: gain * 0.2, type: "sine", detune: 4 },
+    { ratio: 3, gain: gain * 0.1, type: "sine", detune: -2 },
+    { ratio: 4, gain: gain * 0.05, type: "sine", detune: 2 }
+  ];
+
+  playNoiseTransient({ delay, duration: 0.028, gain: gain * 0.16, filterFrequency: 4200 });
+  partials.forEach((partial) => {
+    playOscillatorVoice(frequency * partial.ratio, {
+      delay,
+      duration: duration * (partial.ratio === 1 ? 1 : 0.72),
+      type: partial.type,
+      gain: partial.gain,
+      attack: 0.006,
+      detune: partial.detune
+    });
+  });
+}
+
+function playPianoNote(midi, { delay = 0, duration = 1.35, gain = 0.3 } = {}) {
+  const frequency = getFrequencyFromMidi(midi);
+  const partials = [
+    { ratio: 1, gain: gain * 0.72 },
+    { ratio: 2.01, gain: gain * 0.28 },
+    { ratio: 3.02, gain: gain * 0.16 },
+    { ratio: 4.07, gain: gain * 0.08 },
+    { ratio: 5.12, gain: gain * 0.04 }
+  ];
+
+  playNoiseTransient({ delay, duration: 0.018, gain: gain * 0.07, filterFrequency: 5600 });
+  partials.forEach((partial, index) => {
+    playOscillatorVoice(frequency * partial.ratio, {
+      delay,
+      duration: duration * (index === 0 ? 1 : 0.58),
+      type: "sine",
+      gain: partial.gain,
+      attack: 0.004,
+      detune: index % 2 === 0 ? 1.5 : -1.5
+    });
+  });
+}
+
+async function playMidiNote(midi, options = {}) {
+  const instrument = options.instrument || dom.instrumentSelect?.value || "guitar";
+  const didPlaySample = await playSampledMidiNote(midi, { ...options, instrument });
+  if (didPlaySample) return;
+
+  if (instrument === "piano") {
+    playPianoNote(midi, options);
+    return;
+  }
+
+  playGuitarNote(midi, options);
+}
+
+async function playSingleMidi(midi, instrument = dom.instrumentSelect?.value || "guitar") {
+  await unlockAudioContext();
+  await playMidiNote(midi, { instrument });
+  updateAudioStatus();
+}
+
+function getCurrentPlaybackMidis() {
+  const root = dom.rootSelect.value;
+  const rootMidi = getMidiFromNoteName(root, dom.instrumentSelect.value === "guitar" ? 3 : 4);
+
+  if (dom.modeSelect.value === "scale") {
+    return scaleDefinitions[dom.scaleSelect.value].map(({ semitones }) => rootMidi + semitones);
+  }
+
+  return [rootMidi, rootMidi + 4, rootMidi + 7];
+}
+
+async function playCurrentMaterial() {
+  if (audioState.isPlayingSequence) return;
+
+  await unlockAudioContext();
+  audioState.isPlayingSequence = true;
+  updateAudioStatus(true);
+
+  const isScaleMode = dom.modeSelect.value === "scale";
+  const midis = getCurrentPlaybackMidis();
+  const instrument = dom.instrumentSelect.value;
+
+  if (isScaleMode) {
+    await Promise.all(
+      midis.map((midi, index) => playMidiNote(midi, { instrument, delay: index * 0.24, duration: 0.9, gain: 0.84 }))
+    );
+  } else {
+    await Promise.all(midis.map((midi) => playMidiNote(midi, { instrument, duration: 1.35, gain: 0.72 })));
+  }
+
+  window.setTimeout(
+    () => {
+      audioState.isPlayingSequence = false;
+      updateAudioStatus();
+    },
+    isScaleMode ? midis.length * 220 + 520 : 1180
+  );
+}
+
+function updateAudioStatus(isPlaying = false) {
+  const controls = translations[currentLanguage].controls;
+  dom.playCurrent.textContent =
+    dom.modeSelect.value === "scale" ? controls.playCurrentScale : controls.playCurrentChord;
+  dom.volumeLabel.textContent = `${controls.volumeLabel}: ${dom.volumeControl.value}%`;
+  dom.audioStatus.textContent = isPlaying ? controls.audioPlaying : controls.audioReady;
 }
 
 function createCell(tagName, className, textContent) {
@@ -1749,6 +2104,7 @@ function createExplorerKeyboard() {
     key.textContent = noteInfo.label;
     key.addEventListener("click", () => {
       explorerState.selectedMidi = midi;
+      playSingleMidi(midi, "piano");
       renderBeginnerBasics();
     });
     wrapper.appendChild(key);
@@ -2054,6 +2410,7 @@ function renderFretboard() {
 
     for (let fret = 0; fret <= 12; fret += 1) {
       const note = getNoteAtFret(openString, fret);
+      const midi = openStringMidi[stringIndex] + fret;
       const intervalName =
         currentMode === "scale" ? getScaleIntervalName(note, scaleTones) : getIntervalName(note, chordTones);
       const isActiveTone = Boolean(intervalName);
@@ -2073,8 +2430,10 @@ function renderFretboard() {
       cell.type = "button";
       cell.className = classes.filter(Boolean).join(" ");
       cell.dataset.note = note;
+      cell.dataset.midi = midi;
       cell.dataset.fret = fret;
       cell.dataset.string = stringNumber;
+      cell.addEventListener("click", () => playSingleMidi(midi));
       cell.setAttribute("role", "gridcell");
       cell.setAttribute(
         "aria-label",
@@ -2127,6 +2486,8 @@ function renderPianoKeyboard() {
 
   pianoNotes.forEach((noteWithOctave) => {
     const baseNote = getBaseNote(noteWithOctave);
+    const octave = Number(noteWithOctave.match(/\d+/)?.[0] || 4);
+    const midi = getMidiFromNoteName(baseNote, octave);
     const intervalName =
       currentMode === "scale" ? getScaleIntervalName(baseNote, scaleTones) : getIntervalName(baseNote, chordTones);
     const isActiveTone = Boolean(intervalName);
@@ -2143,6 +2504,9 @@ function renderPianoKeyboard() {
 
     key.type = "button";
     key.className = classes.filter(Boolean).join(" ");
+    key.dataset.note = noteWithOctave;
+    key.dataset.midi = midi;
+    key.addEventListener("click", () => playSingleMidi(midi));
     key.setAttribute(
       "aria-label",
       formatText(t.keyLabel, {
@@ -2291,6 +2655,8 @@ function updateView() {
   renderFretboard();
   renderPianoKeyboard();
   triggerToneRefresh();
+  updateAudioStatus();
+  syncUrlState();
 }
 
 function triggerToneRefresh() {
@@ -2369,6 +2735,12 @@ function bindEvents() {
       }
     }, 520);
   });
+
+  dom.playCurrent.addEventListener("click", playCurrentMaterial);
+  dom.volumeControl.addEventListener("input", () => {
+    setAudioVolume(dom.volumeControl.value);
+    updateAudioStatus();
+  });
 }
 
 function cacheDom() {
@@ -2405,6 +2777,10 @@ function cacheDom() {
   dom.highlightChordTones = document.querySelector("#highlight-chord-tones");
   dom.highlightToneLabel = document.querySelector("#highlight-tone-label");
   dom.showIntervals = document.querySelector("#show-intervals");
+  dom.playCurrent = document.querySelector("#play-current");
+  dom.volumeControl = document.querySelector("#volume-control");
+  dom.volumeLabel = document.querySelector("#volume-label");
+  dom.audioStatus = document.querySelector("#audio-status");
   dom.currentChordLabel = document.querySelector("#current-chord-label");
   dom.currentChordTitle = document.querySelector("#current-chord-title");
   dom.conceptTitle = document.querySelector("#concept-title");
@@ -2456,7 +2832,8 @@ function init() {
   initScrollReveal();
   bindEvents();
 
-  const savedLanguage = getSavedLanguage();
+  const urlState = parseUrlState();
+  const savedLanguage = urlState.lang || getSavedLanguage();
   if (!savedLanguage) {
     showLanguageGate();
     return;
@@ -2464,13 +2841,14 @@ function init() {
 
   applyLanguage(savedLanguage);
 
-  const savedInstrument = getSavedInstrument();
+  const savedInstrument = urlState.instrument || getSavedInstrument();
   if (!savedInstrument) {
     showInstrumentGate();
     return;
   }
 
-  dom.instrumentSelect.value = savedInstrument;
+  applyUrlState(urlState, savedInstrument);
+  saveInstrument(dom.instrumentSelect.value);
   showApp();
 }
 

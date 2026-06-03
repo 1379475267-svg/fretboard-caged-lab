@@ -1304,6 +1304,43 @@ h3 {
   align-items: end;
 }
 
+.audio-controls {
+  grid-template-columns: minmax(180px, 0.65fr) minmax(220px, 0.7fr) minmax(240px, 1fr);
+  align-items: center;
+}
+
+.audio-play-button {
+  min-height: 46px;
+  border: 1px solid rgba(102, 217, 239, 0.38);
+  border-radius: var(--radius);
+  padding: 0 16px;
+  color: #061017;
+  background: linear-gradient(135deg, var(--accent), #9cf0dd);
+  font-weight: 950;
+  cursor: pointer;
+  box-shadow: 0 14px 30px rgba(102, 217, 239, 0.12);
+  transition: transform var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) ease, filter var(--motion-fast) ease;
+}
+
+.audio-play-button:hover,
+.audio-play-button:focus-visible {
+  transform: translateY(-1px);
+  filter: brightness(1.05);
+  box-shadow: 0 18px 34px rgba(102, 217, 239, 0.2);
+  outline: none;
+}
+
+.audio-volume-field input {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.audio-status {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
 .mode-explanation {
   padding: 18px 20px;
   margin-bottom: 18px;
@@ -1622,6 +1659,7 @@ select:focus-visible {
 }
 
 .white-key {
+  z-index: 0;
   min-height: 214px;
   padding: 0 6px 18px;
   color: #16202b;
@@ -1633,7 +1671,7 @@ select:focus-visible {
 .black-key {
   position: absolute;
   top: 0;
-  z-index: 2;
+  z-index: 4;
   width: 36px;
   height: 142px;
   padding: 0 4px 13px;
@@ -1645,9 +1683,16 @@ select:focus-visible {
   pointer-events: auto;
 }
 
-.piano-key:hover,
-.piano-key:focus-visible {
-  z-index: 3;
+.white-key:hover,
+.white-key:focus-visible {
+  z-index: 1;
+  transform: translateY(-2px);
+  outline: none;
+}
+
+.black-key:hover,
+.black-key:focus-visible {
+  z-index: 5;
   transform: translateY(-2px);
   outline: none;
 }
@@ -2075,6 +2120,10 @@ select:focus-visible {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .audio-controls {
+    grid-template-columns: 1fr;
+  }
+
   .toggle-group {
     grid-column: 1 / -1;
   }
@@ -2159,6 +2208,10 @@ select:focus-visible {
 
   .primary-controls,
   .secondary-controls {
+    grid-template-columns: 1fr;
+  }
+
+  .audio-controls {
     grid-template-columns: 1fr;
   }
 
