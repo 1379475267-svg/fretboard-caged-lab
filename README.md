@@ -25,7 +25,8 @@ The smoke test checks UTF-8 structure, the language gate, URL state support, and
 
 ## 🌐 Live Demo / 在线预览
 
-👉 [Open Fret & Key Theory Lab](https://1379475267-svg.github.io/fretboard-caged-lab/)
+- 🚀 [Alibaba Cloud deployment / 阿里云在线版](http://47.109.136.234/projects/fretboard/)
+- 🌐 [GitHub Pages mirror / GitHub Pages 镜像](https://1379475267-svg.github.io/fretboard-caged-lab/)
 
 > The repository name may still use the original project name, while the current product identity is **Fret & Key Theory Lab**.  
 > 仓库名可能仍保留早期项目名称，但当前项目定位已升级为 **Fret & Key Theory Lab**。
